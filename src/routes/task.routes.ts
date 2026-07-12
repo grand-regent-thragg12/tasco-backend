@@ -25,6 +25,8 @@ const listTasksQuerySchema = z.object({
   freelancerId: z.string().uuid().optional(),
 });
 
+const idParamSchema = z.object({ id: z.string().uuid() });
+
 router.use(requireAuth);
 
 router.post(
@@ -48,7 +50,8 @@ router.get(
 
 router.get(
   '/:id',
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const task = await taskService.getTaskById(req.params.id);
     sendSuccess(res, task);
   }),
@@ -57,8 +60,8 @@ router.get(
 router.patch(
   '/:id',
   requireRole(UserRole.client),
-  validate({ body: updateTaskSchema }),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema, body: updateTaskSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const task = await taskService.updateTask(req.params.id, req.user!.id, req.body);
     sendSuccess(res, task);
   }),
@@ -67,7 +70,8 @@ router.patch(
 router.delete(
   '/:id',
   requireRole(UserRole.client),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const task = await taskService.cancelTask(req.params.id, req.user!.id);
     sendSuccess(res, task);
   }),
@@ -76,7 +80,8 @@ router.delete(
 router.post(
   '/:id/apply',
   requireRole(UserRole.freelancer),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const task = await taskService.applyToTask(req.params.id, req.user!.id);
     sendSuccess(res, task);
   }),
@@ -85,8 +90,8 @@ router.post(
 router.post(
   '/:id/assign',
   requireRole(UserRole.client),
-  validate({ body: z.object({ freelancerId: z.string().uuid() }) }),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema, body: z.object({ freelancerId: z.string().uuid() }) }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const task = await taskService.assignTask(req.params.id, req.user!.id, req.body.freelancerId);
     sendSuccess(res, task);
   }),
@@ -95,7 +100,8 @@ router.post(
 router.post(
   '/:id/submit',
   requireRole(UserRole.freelancer),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const task = await taskService.submitTask(req.params.id, req.user!.id);
     sendSuccess(res, task);
   }),
