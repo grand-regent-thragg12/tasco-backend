@@ -75,7 +75,7 @@ router.get(
 
 const updateProfileSchema = z.object({
   displayName: z.string().min(1).optional(),
-  stellarPublicKey: z.string().min(1).optional(),
+  stellarPublicKey: stellarPublicKeySchema.optional(),
 });
 
 router.patch(
