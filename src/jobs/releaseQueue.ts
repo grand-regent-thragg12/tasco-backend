@@ -23,14 +23,27 @@ async function processReleaseJob(job: Job<ReleaseJobData>): Promise<void> {
 
   const release = await releaseService.getReleaseById(job.data.releaseId);
 
+  // Building the actual payment/path-payment operation for `release` is
+  // delegated to assetRouterService + stellarTransactionService once the
+  // escrow contract's release method signature is finalized; this worker
+  // owns the submit -> confirm -> notify orchestration around it. Until that
+  // exists, releaseTxHash is never set, and polling Horizon with an empty
+  // hash string would waste the full 30s timeout on every single job run
+  // and then mark a release that was never actually submitted as `failed`.
+  // Fail the job fast instead (leaving the release `pending` for BullMQ to
+  // retry) rather than recording a false failure.
+  if (!release.releaseTxHash) {
+    logger.warn(
+      { releaseId: release.id },
+      'Release has no on-chain transaction hash yet; submission is not implemented',
+    );
+    throw new Error(`Release ${release.id} has no releaseTxHash to poll for confirmation`);
+  }
+
   try {
-    // Building the actual payment/path-payment operation for `release` is
-    // delegated to assetRouterService + stellarTransactionService once the
-    // escrow contract's release method signature is finalized; this worker
-    // owns the submit -> confirm -> notify orchestration around it.
-    const submission = await stellarTransactionService.pollForConfirmation(
-      release.releaseTxHash ?? '',
-    ).catch(() => null);
+    const submission = await stellarTransactionService
+      .pollForConfirmation(release.releaseTxHash)
+      .catch(() => null);
 
     if (submission?.successful) {
       await releaseService.markConfirmed(release.id);
