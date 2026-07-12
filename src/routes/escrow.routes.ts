@@ -12,6 +12,8 @@ const router = Router();
 
 router.use(requireAuth);
 
+const idParamSchema = z.object({ id: z.string().uuid() });
+
 router.post(
   '/',
   requireRole(UserRole.client),
@@ -34,7 +36,8 @@ router.get(
 
 router.get(
   '/:id',
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const escrow = await escrowService.getEscrowById(req.params.id);
     sendSuccess(res, escrow);
   }),
@@ -43,7 +46,8 @@ router.get(
 router.post(
   '/:id/fund',
   requireRole(UserRole.client),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const escrow = await escrowService.initiateFunding(req.params.id, req.user!.id);
     sendSuccess(res, escrow);
   }),
@@ -51,7 +55,8 @@ router.post(
 
 router.get(
   '/:id/status',
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const escrow = await escrowService.getEscrowById(req.params.id);
     sendSuccess(res, { id: escrow.id, status: escrow.status, fundingTxHash: escrow.fundingTxHash });
   }),
@@ -60,7 +65,8 @@ router.get(
 router.post(
   '/:id/refund',
   requireRole(UserRole.admin),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const escrow = await escrowService.refundEscrow(req.params.id);
     sendSuccess(res, escrow);
   }),
