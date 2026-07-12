@@ -17,6 +17,8 @@ const createReleaseSchema = z.object({
   tipAmount: z.number().nonnegative().optional(),
 });
 
+const idParamSchema = z.object({ id: z.string().uuid() });
+
 router.post(
   '/',
   requireRole(UserRole.client),
@@ -30,7 +32,8 @@ router.post(
 
 router.get(
   '/:id',
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const release = await releaseService.getReleaseById(req.params.id);
     sendSuccess(res, release);
   }),
@@ -38,7 +41,8 @@ router.get(
 
 router.get(
   '/:id/status',
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const release = await releaseService.getReleaseById(req.params.id);
     sendSuccess(res, { id: release.id, status: release.status, releaseTxHash: release.releaseTxHash });
   }),
@@ -47,7 +51,8 @@ router.get(
 router.post(
   '/:id/retry',
   requireRole(UserRole.admin),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const release = await releaseService.retryRelease(req.params.id);
     sendSuccess(res, release);
   }),
