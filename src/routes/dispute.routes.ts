@@ -17,6 +17,8 @@ const openDisputeSchema = z.object({
   reason: z.string().min(10),
 });
 
+const idParamSchema = z.object({ id: z.string().uuid() });
+
 router.post(
   '/',
   validate({ body: openDisputeSchema }),
@@ -38,7 +40,8 @@ router.get(
 
 router.get(
   '/:id',
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const dispute = await disputeService.getDisputeById(req.params.id);
     sendSuccess(res, dispute);
   }),
@@ -47,8 +50,8 @@ router.get(
 router.post(
   '/:id/resolve',
   requireRole(UserRole.admin),
-  validate({ body: z.object({ resolution: z.nativeEnum(DisputeResolution) }) }),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema, body: z.object({ resolution: z.nativeEnum(DisputeResolution) }) }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const dispute = await disputeService.resolveDispute({
       disputeId: req.params.id,
       resolvedBy: req.user!.id,
