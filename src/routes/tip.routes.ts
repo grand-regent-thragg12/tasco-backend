@@ -32,7 +32,8 @@ router.post(
 
 router.get(
   '/:id',
-  asyncHandler(async (req, res) => {
+  validate({ params: z.object({ id: z.string().uuid() }) }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const tip = await tipService.getTipById(req.params.id);
     sendSuccess(res, tip);
   }),
@@ -40,7 +41,8 @@ router.get(
 
 router.get(
   '/history/:freelancerId',
-  asyncHandler(async (req, res) => {
+  validate({ params: z.object({ freelancerId: z.string().uuid() }) }),
+  asyncHandler<{ freelancerId: string }>(async (req, res) => {
     const tips = await tipService.getTipHistoryForFreelancer(req.params.freelancerId);
     sendSuccess(res, tips);
   }),
