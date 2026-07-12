@@ -1,5 +1,4 @@
-import { Queue, Worker, Job } from 'bullmq';
-import IORedis from 'ioredis';
+import { Queue, Worker, Job, ConnectionOptions } from 'bullmq';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { QUEUE_NAMES } from '../utils/constants';
@@ -8,8 +7,10 @@ interface WithdrawalJobData {
   withdrawalId: string;
 }
 
-const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null, lazyConnect: true });
-connection.on('error', (error) => logger.error({ error }, 'Redis connection error (withdrawal queue)'));
+// See src/jobs/releaseQueue.ts for why this is a plain options object rather
+// than a manually constructed ioredis instance (avoids a version conflict
+// between this project's `ioredis` dependency and bullmq's bundled copy).
+const connection: ConnectionOptions = { url: env.REDIS_URL, maxRetriesPerRequest: null };
 
 export const withdrawalQueue = new Queue<WithdrawalJobData>(QUEUE_NAMES.WITHDRAWAL, { connection });
 
