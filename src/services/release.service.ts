@@ -28,6 +28,23 @@ class ReleaseService {
       throw new AppError(409, 'TASK_UNASSIGNED', 'Task has no assigned freelancer to pay out.');
     }
 
+    // The escrow only moves to `released` once markConfirmed runs, which
+    // happens asynchronously after the on-chain transaction confirms. Until
+    // then it stays `held`/`funded`, so without this check a second
+    // createRelease call for the same escrow while the first is still
+    // pending/submitted would pass every guard above and create a second,
+    // fully-independent payout for the same funds.
+    const activeRelease = await prisma.release.findFirst({
+      where: { escrowId: escrow.id, status: { in: [ReleaseStatus.pending, ReleaseStatus.submitted] } },
+    });
+    if (activeRelease) {
+      throw new AppError(
+        409,
+        'RELEASE_ALREADY_IN_PROGRESS',
+        'A release for this escrow is already pending or submitted.',
+      );
+    }
+
     const breakdown = buildPayoutBreakdown(Number(escrow.amount), input.tipAmount ?? 0);
 
     const release = await prisma.release.create({
