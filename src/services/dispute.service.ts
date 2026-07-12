@@ -70,10 +70,29 @@ class DisputeService {
     }
 
     const escrow = await escrowService.getEscrowById(dispute.escrowId);
-    const targetEscrowStatus =
-      input.resolution === DisputeResolution.refunded_to_client
-        ? EscrowStatus.refunded
-        : EscrowStatus.released;
+
+    // A ternary here previously treated anything that wasn't
+    // refunded_to_client -- including `split` -- as released_to_freelancer,
+    // silently paying out the freelancer's full amount for what should be a
+    // partial, divided payout. There's no mechanism yet to actually split
+    // funds between client and freelancer (that requires a distinct
+    // release+refund pairing with an agreed split percentage), so reject it
+    // explicitly instead of quietly mishandling it as a full release.
+    let targetEscrowStatus: EscrowStatus;
+    switch (input.resolution) {
+      case DisputeResolution.refunded_to_client:
+        targetEscrowStatus = EscrowStatus.refunded;
+        break;
+      case DisputeResolution.released_to_freelancer:
+        targetEscrowStatus = EscrowStatus.released;
+        break;
+      case DisputeResolution.split:
+        throw new AppError(
+          501,
+          'NOT_IMPLEMENTED',
+          'Split dispute resolutions are not yet supported; resolve as a full release or refund.',
+        );
+    }
 
     await escrowService.transitionEscrow(escrow, targetEscrowStatus);
 
