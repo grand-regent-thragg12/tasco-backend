@@ -1,0 +1,78 @@
+import { Dispute, DisputeStatus, DisputeResolution, EscrowStatus } from '@prisma/client';
+import { prisma } from '../config/database';
+import { AppError } from '../utils/AppError';
+import { escrowService } from './escrow.service';
+
+export interface OpenDisputeInput {
+  escrowId: string;
+  openedBy: string;
+  reason: string;
+}
+
+export interface ResolveDisputeInput {
+  disputeId: string;
+  resolvedBy: string;
+  resolution: DisputeResolution;
+}
+
+class DisputeService {
+  async openDispute(input: OpenDisputeInput): Promise<Dispute> {
+    const escrow = await escrowService.getEscrowById(input.escrowId);
+
+    const existing = await prisma.dispute.findUnique({ where: { escrowId: escrow.id } });
+    if (existing) {
+      throw new AppError(409, 'DISPUTE_ALREADY_EXISTS', 'A dispute already exists for this escrow.');
+    }
+
+    const dispute = await prisma.dispute.create({
+      data: {
+        escrowId: escrow.id,
+        openedBy: input.openedBy,
+        reason: input.reason,
+        status: DisputeStatus.open,
+      },
+    });
+
+    await escrowService.transitionEscrow(escrow, EscrowStatus.disputed);
+
+    return dispute;
+  }
+
+  async getDisputeById(id: string): Promise<Dispute> {
+    const dispute = await prisma.dispute.findUnique({ where: { id } });
+    if (!dispute) throw new AppError(404, 'DISPUTE_NOT_FOUND', `Dispute ${id} was not found.`);
+    return dispute;
+  }
+
+  async listDisputes(status?: DisputeStatus): Promise<Dispute[]> {
+    return prisma.dispute.findMany({ where: { status }, orderBy: { createdAt: 'desc' } });
+  }
+
+  async resolveDispute(input: ResolveDisputeInput): Promise<Dispute> {
+    const dispute = await this.getDisputeById(input.disputeId);
+
+    if (dispute.status === DisputeStatus.resolved) {
+      throw new AppError(409, 'DISPUTE_ALREADY_RESOLVED', 'This dispute has already been resolved.');
+    }
+
+    const escrow = await escrowService.getEscrowById(dispute.escrowId);
+    const targetEscrowStatus =
+      input.resolution === DisputeResolution.refunded_to_client
+        ? EscrowStatus.refunded
+        : EscrowStatus.released;
+
+    await escrowService.transitionEscrow(escrow, targetEscrowStatus);
+
+    return prisma.dispute.update({
+      where: { id: dispute.id },
+      data: {
+        status: DisputeStatus.resolved,
+        resolution: input.resolution,
+        resolvedBy: input.resolvedBy,
+        resolvedAt: new Date(),
+      },
+    });
+  }
+}
+
+export const disputeService = new DisputeService();

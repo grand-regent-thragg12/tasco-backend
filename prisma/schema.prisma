@@ -1,0 +1,223 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  client
+  freelancer
+  admin
+}
+
+enum AssetType {
+  USDC
+  XLM
+}
+
+enum TaskStatus {
+  draft
+  open
+  assigned
+  in_progress
+  submitted
+  completed
+  disputed
+  cancelled
+}
+
+enum EscrowStatus {
+  pending_funding
+  funded
+  held
+  released
+  refunded
+  disputed
+}
+
+enum ReleaseStatus {
+  pending
+  submitted
+  confirmed
+  failed
+}
+
+enum TipType {
+  flat
+  percentage
+}
+
+enum DisputeStatus {
+  open
+  under_review
+  resolved
+}
+
+enum DisputeResolution {
+  released_to_freelancer
+  refunded_to_client
+  split
+}
+
+enum WithdrawalStatus {
+  pending
+  submitted
+  confirmed
+  failed
+}
+
+enum WebhookDirection {
+  inbound
+  outbound
+}
+
+enum WebhookEventStatus {
+  received
+  processed
+  failed
+}
+
+model User {
+  id                String   @id @default(uuid())
+  email             String   @unique
+  passwordHash      String   @map("password_hash")
+  role              UserRole
+  stellarPublicKey  String?  @map("stellar_public_key")
+  displayName       String   @map("display_name")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  tasksAsClient       Task[]       @relation("ClientTasks")
+  tasksAsFreelancer   Task[]       @relation("FreelancerTasks")
+  releases            Release[]
+  tipsGiven           Tip[]        @relation("ClientTips")
+  tipsReceived        Tip[]        @relation("FreelancerTips")
+  withdrawals         Withdrawal[]
+
+  @@map("users")
+}
+
+model Task {
+  id            String     @id @default(uuid())
+  clientId      String     @map("client_id")
+  freelancerId  String?    @map("freelancer_id")
+  title         String
+  description   String
+  priceAmount   Decimal    @map("price_amount") @db.Decimal(20, 7)
+  priceAsset    AssetType  @map("price_asset")
+  status        TaskStatus @default(draft)
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  client        User       @relation("ClientTasks", fields: [clientId], references: [id])
+  freelancer    User?      @relation("FreelancerTasks", fields: [freelancerId], references: [id])
+  escrow        Escrow?
+
+  @@map("tasks")
+}
+
+model Escrow {
+  id               String       @id @default(uuid())
+  taskId           String       @unique @map("task_id")
+  contractAddress  String       @map("contract_address")
+  fundingTxHash    String?      @map("funding_tx_hash")
+  amount           Decimal      @db.Decimal(20, 7)
+  asset            AssetType
+  status           EscrowStatus @default(pending_funding)
+  fundedAt         DateTime?    @map("funded_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  task     Task      @relation(fields: [taskId], references: [id])
+  releases Release[]
+  dispute  Dispute?
+
+  @@map("escrows")
+}
+
+model Release {
+  id               String        @id @default(uuid())
+  escrowId         String        @map("escrow_id")
+  freelancerId     String        @map("freelancer_id")
+  principalAmount  Decimal       @map("principal_amount") @db.Decimal(20, 7)
+  platformFee      Decimal       @map("platform_fee") @db.Decimal(20, 7)
+  tipAmount        Decimal       @default(0) @map("tip_amount") @db.Decimal(20, 7)
+  totalPayout      Decimal       @map("total_payout") @db.Decimal(20, 7)
+  releaseTxHash    String?       @map("release_tx_hash")
+  status           ReleaseStatus @default(pending)
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  escrow      Escrow @relation(fields: [escrowId], references: [id])
+  freelancer  User   @relation(fields: [freelancerId], references: [id])
+  tip         Tip?
+
+  @@map("releases")
+}
+
+model Tip {
+  id            String   @id @default(uuid())
+  releaseId     String?  @unique @map("release_id")
+  clientId      String   @map("client_id")
+  freelancerId  String   @map("freelancer_id")
+  amount        Decimal  @db.Decimal(20, 7)
+  type          TipType
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  release     Release? @relation(fields: [releaseId], references: [id])
+  client      User     @relation("ClientTips", fields: [clientId], references: [id])
+  freelancer  User     @relation("FreelancerTips", fields: [freelancerId], references: [id])
+
+  @@map("tips")
+}
+
+model Dispute {
+  id          String            @id @default(uuid())
+  escrowId    String            @unique @map("escrow_id")
+  openedBy    String            @map("opened_by")
+  reason      String
+  status      DisputeStatus     @default(open)
+  resolution  DisputeResolution?
+  resolvedBy  String?           @map("resolved_by")
+  resolvedAt  DateTime?         @map("resolved_at")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  escrow Escrow @relation(fields: [escrowId], references: [id])
+
+  @@map("disputes")
+}
+
+model Withdrawal {
+  id                    String           @id @default(uuid())
+  freelancerId          String           @map("freelancer_id")
+  amount                Decimal          @db.Decimal(20, 7)
+  asset                 AssetType
+  destinationAddress    String           @map("destination_address")
+  withdrawalTxHash      String?          @map("withdrawal_tx_hash")
+  status                WithdrawalStatus @default(pending)
+  createdAt             DateTime         @default(now()) @map("created_at")
+  updatedAt             DateTime         @updatedAt @map("updated_at")
+
+  freelancer User @relation(fields: [freelancerId], references: [id])
+
+  @@map("withdrawals")
+}
+
+model WebhookEvent {
+  id          String             @id @default(uuid())
+  direction   WebhookDirection
+  eventType   String             @map("event_type")
+  txHash      String?            @map("tx_hash")
+  payload     Json
+  status      WebhookEventStatus @default(received)
+  attempts    Int                @default(0)
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  @@unique([txHash, eventType])
+  @@map("webhook_events")
+}

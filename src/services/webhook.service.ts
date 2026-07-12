@@ -1,0 +1,75 @@
+import crypto from 'crypto';
+import { WebhookDirection, WebhookEventStatus } from '@prisma/client';
+import { prisma } from '../config/database';
+import { env } from '../config/env';
+import { logger } from '../utils/logger';
+
+interface OutboundSubscriber {
+  url: string;
+}
+
+// In a full deployment this would be sourced from a subscribers table or
+// environment-driven config; kept as a static list for the scaffold.
+const OUTBOUND_SUBSCRIBERS: OutboundSubscriber[] = [];
+
+class WebhookService {
+  verifySignature(rawBody: string, signature: string): boolean {
+    const expected = crypto
+      .createHmac('sha256', env.WEBHOOK_SIGNING_SECRET)
+      .update(rawBody)
+      .digest('hex');
+
+    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+  }
+
+  async recordInboundEvent(eventType: string, txHash: string | null, payload: unknown) {
+    return prisma.webhookEvent.upsert({
+      where: { txHash_eventType: { txHash: txHash ?? '', eventType } },
+      update: {},
+      create: {
+        direction: WebhookDirection.inbound,
+        eventType,
+        txHash,
+        payload: payload as never,
+        status: WebhookEventStatus.received,
+      },
+    });
+  }
+
+  async markEventProcessed(id: string) {
+    return prisma.webhookEvent.update({
+      where: { id },
+      data: { status: WebhookEventStatus.processed },
+    });
+  }
+
+  async dispatchOutboundEvent(eventType: string, payload: unknown): Promise<void> {
+    const body = JSON.stringify({ eventType, payload, timestamp: new Date().toISOString() });
+    const signature = crypto.createHmac('sha256', env.WEBHOOK_SIGNING_SECRET).update(body).digest('hex');
+
+    await prisma.webhookEvent.create({
+      data: {
+        direction: WebhookDirection.outbound,
+        eventType,
+        payload: payload as never,
+        status: WebhookEventStatus.received,
+      },
+    });
+
+    await Promise.all(
+      OUTBOUND_SUBSCRIBERS.map(async (subscriber) => {
+        try {
+          await fetch(subscriber.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Tasco-Signature': signature },
+            body,
+          });
+        } catch (error) {
+          logger.error({ error, subscriber }, `Failed to deliver webhook event ${eventType}`);
+        }
+      }),
+    );
+  }
+}
+
+export const webhookService = new WebhookService();
