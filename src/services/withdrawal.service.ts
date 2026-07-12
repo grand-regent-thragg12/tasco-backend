@@ -47,6 +47,12 @@ class WithdrawalService {
     return withdrawal;
   }
 
+  async getWithdrawalById(id: string): Promise<Withdrawal> {
+    const withdrawal = await prisma.withdrawal.findUnique({ where: { id } });
+    if (!withdrawal) throw new AppError(404, 'WITHDRAWAL_NOT_FOUND', `Withdrawal ${id} was not found.`);
+    return withdrawal;
+  }
+
   async getAvailableBalance(freelancerId: string, asset: AssetType): Promise<number> {
     const [releases, withdrawals] = await Promise.all([
       prisma.release.findMany({

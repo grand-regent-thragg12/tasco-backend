@@ -18,12 +18,28 @@ async function processWithdrawalJob(job: Job<WithdrawalJobData>): Promise<void> 
   const { withdrawalService } = await import('../services/withdrawal.service');
   const { stellarTransactionService } = await import('../services/stellar/stellarTransaction.service');
 
+  const withdrawal = await withdrawalService.getWithdrawalById(job.data.withdrawalId);
+
+  // Same class of bug the release queue had, plus a second one on top: this
+  // was polling Horizon using the withdrawal's own database UUID as if it
+  // were a Stellar transaction hash, instead of withdrawal.withdrawalTxHash
+  // (which, like releaseTxHash, is never set yet since on-chain submission
+  // isn't implemented). Fail fast rather than polling a nonsense value for
+  // 30s and then recording a false `failed` status.
+  if (!withdrawal.withdrawalTxHash) {
+    logger.warn(
+      { withdrawalId: withdrawal.id },
+      'Withdrawal has no on-chain transaction hash yet; submission is not implemented',
+    );
+    throw new Error(`Withdrawal ${withdrawal.id} has no withdrawalTxHash to poll for confirmation`);
+  }
+
   try {
     // As with releases, the payment operation build/sign/submit is delegated
     // to stellarTransactionService + assetRouterService; this worker owns
     // the submit -> confirm orchestration and status bookkeeping.
     const submission = await stellarTransactionService
-      .pollForConfirmation(job.data.withdrawalId)
+      .pollForConfirmation(withdrawal.withdrawalTxHash)
       .catch(() => null);
 
     if (submission?.successful) {
