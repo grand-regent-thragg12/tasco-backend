@@ -1,10 +1,17 @@
-import { Escrow, EscrowStatus, TaskStatus } from '@prisma/client';
+import { Escrow, EscrowStatus, TaskStatus, AssetType } from '@prisma/client';
 import { prisma } from '../config/database';
 import { stellarConfig } from '../config/stellar';
 import { AppError } from '../utils/AppError';
 import { canTransitionEscrow } from '../models/escrow.model';
 import { taskService } from './task.service';
-import { sorobanContractService } from './stellar/sorobanContract.service';
+
+export interface EscrowFundingInstructions {
+  escrowId: string;
+  destinationAddress: string;
+  amount: string;
+  asset: AssetType;
+  memo: string;
+}
 
 class EscrowService {
   async createEscrowForTask(taskId: string, clientId: string): Promise<Escrow> {
@@ -40,7 +47,15 @@ class EscrowService {
     return escrow;
   }
 
-  async initiateFunding(id: string, clientId: string): Promise<Escrow> {
+  /**
+   * Escrow funding is a transaction the CLIENT's own wallet builds and signs
+   * (the backend never custodies client funds pre-escrow, and holds no
+   * signing authority over the client's account) -- so this doesn't submit
+   * anything itself. It returns the payment instructions the frontend needs
+   * to construct that transaction; the escrow only actually transitions to
+   * `funded` once confirmFunding is called from the inbound Stellar webhook.
+   */
+  async initiateFunding(id: string, clientId: string): Promise<EscrowFundingInstructions> {
     const escrow = await this.getEscrowById(id);
     const task = await taskService.getTaskById(escrow.taskId);
 
@@ -52,13 +67,13 @@ class EscrowService {
       throw new AppError(409, 'ESCROW_ALREADY_FUNDED', 'Escrow has already been funded.');
     }
 
-    // Building/submitting the on-chain funding transaction is delegated to
-    // the release job worker so the API request returns immediately with a
-    // pending record; see src/jobs and sorobanContractService for the
-    // contract invocation itself once the escrow contract ABI is finalized.
-    void sorobanContractService;
-
-    return escrow;
+    return {
+      escrowId: escrow.id,
+      destinationAddress: escrow.contractAddress,
+      amount: escrow.amount.toString(),
+      asset: escrow.asset,
+      memo: escrow.id,
+    };
   }
 
   async confirmFunding(id: string, fundingTxHash: string): Promise<Escrow> {

@@ -48,8 +48,8 @@ router.post(
   requireRole(UserRole.client),
   validate({ params: idParamSchema }),
   asyncHandler<{ id: string }>(async (req, res) => {
-    const escrow = await escrowService.initiateFunding(req.params.id, req.user!.id);
-    sendSuccess(res, escrow);
+    const fundingInstructions = await escrowService.initiateFunding(req.params.id, req.user!.id);
+    sendSuccess(res, fundingInstructions);
   }),
 );
 
