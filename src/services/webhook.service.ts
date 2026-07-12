@@ -19,7 +19,19 @@ class WebhookService {
       .update(rawBody)
       .digest('hex');
 
-    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+    const expectedBuffer = Buffer.from(expected);
+    const signatureBuffer = Buffer.from(signature);
+
+    // timingSafeEqual throws (rather than returning false) when the two
+    // buffers differ in length, so any signature header that isn't exactly
+    // the expected hex-digest length -- an empty string, a truncated value,
+    // garbage input -- would crash this call with an uncaught RangeError
+    // instead of being rejected as an invalid signature.
+    if (expectedBuffer.length !== signatureBuffer.length) {
+      return false;
+    }
+
+    return crypto.timingSafeEqual(expectedBuffer, signatureBuffer);
   }
 
   async recordInboundEvent(eventType: string, txHash: string | null, payload: unknown) {
