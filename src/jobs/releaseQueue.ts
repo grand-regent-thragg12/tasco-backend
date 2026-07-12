@@ -1,5 +1,4 @@
-import { Queue, Worker, Job } from 'bullmq';
-import IORedis from 'ioredis';
+import { Queue, Worker, Job, ConnectionOptions } from 'bullmq';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { QUEUE_NAMES } from '../utils/constants';
@@ -8,8 +7,12 @@ interface ReleaseJobData {
   releaseId: string;
 }
 
-const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null, lazyConnect: true });
-connection.on('error', (error) => logger.error({ error }, 'Redis connection error (release queue)'));
+// Passed as plain options (not a manually constructed ioredis instance) so
+// BullMQ manages the connection with its own bundled ioredis client; the
+// app's own `ioredis` dependency has an incompatible major version from
+// bullmq's bundled copy, and mixing instances trips a TS structural
+// incompatibility between the two Redis client types.
+const connection: ConnectionOptions = { url: env.REDIS_URL, maxRetriesPerRequest: null };
 
 export const releaseQueue = new Queue<ReleaseJobData>(QUEUE_NAMES.RELEASE, { connection });
 
