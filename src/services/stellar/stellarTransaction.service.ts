@@ -56,7 +56,10 @@ class StellarTransactionService {
     while (Date.now() - start < timeoutMs) {
       try {
         const record = await this.server.transactions().transaction(hash).call();
-        return { hash: record.hash, successful: record.successful, ledger: record.ledger };
+        // `record.ledger` is a lazy link-follower (CallFunction<LedgerRecord>)
+        // on Horizon transaction records, not the ledger sequence number;
+        // the numeric sequence is exposed separately as `ledger_attr`.
+        return { hash: record.hash, successful: record.successful, ledger: record.ledger_attr };
       } catch {
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
