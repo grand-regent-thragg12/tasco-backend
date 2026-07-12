@@ -19,6 +19,20 @@ class DisputeService {
   async openDispute(input: OpenDisputeInput): Promise<Dispute> {
     const escrow = await escrowService.getEscrowById(input.escrowId);
 
+    // The escrow transition table happens to reject disputing a released or
+    // refunded (terminal) escrow, but it does NOT reject disputing one that
+    // was never funded in the first place: pending_funding -> disputed is a
+    // listed transition. Without this explicit check, an unfunded escrow
+    // could be disputed and then "resolved" straight to `released`, falsely
+    // marking a payout as having happened when no funds ever moved.
+    if (escrow.status !== EscrowStatus.funded && escrow.status !== EscrowStatus.held) {
+      throw new AppError(
+        409,
+        'ESCROW_NOT_DISPUTABLE',
+        'Only a funded escrow can be disputed.',
+      );
+    }
+
     const existing = await prisma.dispute.findUnique({ where: { escrowId: escrow.id } });
     if (existing) {
       throw new AppError(409, 'DISPUTE_ALREADY_EXISTS', 'A dispute already exists for this escrow.');
