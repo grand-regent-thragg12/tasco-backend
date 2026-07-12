@@ -14,9 +14,12 @@ const router = Router();
 
 router.use(requireAuth);
 
+const idParamSchema = z.object({ id: z.string().uuid() });
+
 router.get(
   '/:id',
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const user = await prisma.user.findUnique({ where: { id: req.params.id } });
     if (!user) throw new AppError(404, 'USER_NOT_FOUND', `Freelancer ${req.params.id} was not found.`);
     sendSuccess(res, toPublicUser(user));
@@ -26,8 +29,8 @@ router.get(
 router.get(
   '/:id/balance',
   requireRole(UserRole.freelancer),
-  validate({ query: z.object({ asset: z.nativeEnum(AssetType) }) }),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema, query: z.object({ asset: z.nativeEnum(AssetType) }) }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const balance = await withdrawalService.getAvailableBalance(
       req.params.id,
       req.query.asset as AssetType,
@@ -45,8 +48,8 @@ const withdrawSchema = z.object({
 router.post(
   '/:id/withdraw',
   requireRole(UserRole.freelancer),
-  validate({ body: withdrawSchema }),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema, body: withdrawSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const withdrawal = await withdrawalService.requestWithdrawal({
       freelancerId: req.params.id,
       ...req.body,
@@ -58,7 +61,8 @@ router.post(
 router.get(
   '/:id/withdrawals',
   requireRole(UserRole.freelancer),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     const withdrawals = await withdrawalService.listWithdrawals(req.params.id);
     sendSuccess(res, withdrawals);
   }),
@@ -72,8 +76,8 @@ const updateProfileSchema = z.object({
 router.patch(
   '/:id',
   requireRole(UserRole.freelancer),
-  validate({ body: updateProfileSchema }),
-  asyncHandler(async (req, res) => {
+  validate({ params: idParamSchema, body: updateProfileSchema }),
+  asyncHandler<{ id: string }>(async (req, res) => {
     if (req.user!.id !== req.params.id) {
       throw new AppError(403, 'FORBIDDEN', 'You can only update your own profile.');
     }
