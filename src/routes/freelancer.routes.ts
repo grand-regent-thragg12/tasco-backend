@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { StrKey } from '@stellar/stellar-sdk';
 import { AssetType } from '@prisma/client';
 import { prisma } from '../config/database';
 import { asyncHandler } from '../utils/asyncHandler';
@@ -39,10 +40,14 @@ router.get(
   }),
 );
 
+const stellarPublicKeySchema = z
+  .string()
+  .refine(StrKey.isValidEd25519PublicKey, 'Must be a valid Stellar public key (G...).');
+
 const withdrawSchema = z.object({
   amount: z.number().positive(),
   asset: z.nativeEnum(AssetType),
-  destinationAddress: z.string().min(1),
+  destinationAddress: stellarPublicKeySchema,
 });
 
 router.post(
