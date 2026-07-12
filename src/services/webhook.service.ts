@@ -35,16 +35,28 @@ class WebhookService {
   }
 
   async recordInboundEvent(eventType: string, txHash: string | null, payload: unknown) {
+    const data = {
+      direction: WebhookDirection.inbound,
+      eventType,
+      txHash,
+      payload: payload as never,
+      status: WebhookEventStatus.received,
+    };
+
+    // The dedup key is (txHash, eventType). Coercing a null txHash to ''
+    // would make every hash-less event of the same eventType collide on
+    // that key, silently dropping all but the first -- e.g. two distinct
+    // "ping"-style events with no associated transaction would be treated
+    // as duplicates of each other. Only dedupe when there's an actual hash
+    // to dedupe against; hash-less events are always recorded as new rows.
+    if (txHash === null) {
+      return prisma.webhookEvent.create({ data });
+    }
+
     return prisma.webhookEvent.upsert({
-      where: { txHash_eventType: { txHash: txHash ?? '', eventType } },
+      where: { txHash_eventType: { txHash, eventType } },
       update: {},
-      create: {
-        direction: WebhookDirection.inbound,
-        eventType,
-        txHash,
-        payload: payload as never,
-        status: WebhookEventStatus.received,
-      },
+      create: data,
     });
   }
 
