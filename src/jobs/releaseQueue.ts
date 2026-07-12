@@ -12,7 +12,19 @@ interface ReleaseJobData {
 // app's own `ioredis` dependency has an incompatible major version from
 // bullmq's bundled copy, and mixing instances trips a TS structural
 // incompatibility between the two Redis client types.
-const connection: ConnectionOptions = { url: env.REDIS_URL, maxRetriesPerRequest: null };
+//
+// lazyConnect defers the actual TCP connection until the first command
+// (queue.add(), the worker starting, etc). Without it, ioredis connects
+// eagerly the moment this module is imported -- e.g. by any route file
+// pulling in release.service.ts -- so simply requiring the app (as any
+// test importing app.ts does) triggers a live Redis connection attempt
+// with indefinite automatic retries if Redis isn't reachable, hanging
+// the process instead of failing or degrading gracefully.
+const connection: ConnectionOptions = {
+  url: env.REDIS_URL,
+  maxRetriesPerRequest: null,
+  lazyConnect: true,
+};
 
 export const releaseQueue = new Queue<ReleaseJobData>(QUEUE_NAMES.RELEASE, { connection });
 

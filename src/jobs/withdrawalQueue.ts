@@ -9,8 +9,14 @@ interface WithdrawalJobData {
 
 // See src/jobs/releaseQueue.ts for why this is a plain options object rather
 // than a manually constructed ioredis instance (avoids a version conflict
-// between this project's `ioredis` dependency and bullmq's bundled copy).
-const connection: ConnectionOptions = { url: env.REDIS_URL, maxRetriesPerRequest: null };
+// between this project's `ioredis` dependency and bullmq's bundled copy),
+// and for why lazyConnect is required (avoids an eager, indefinitely-
+// retried Redis connection attempt on module import alone).
+const connection: ConnectionOptions = {
+  url: env.REDIS_URL,
+  maxRetriesPerRequest: null,
+  lazyConnect: true,
+};
 
 export const withdrawalQueue = new Queue<WithdrawalJobData>(QUEUE_NAMES.WITHDRAWAL, { connection });
 
