@@ -79,10 +79,18 @@ class TaskService {
       throw new AppError(409, 'TASK_NOT_OPEN', 'Task is not currently open for applications.');
     }
 
-    // Application records themselves are out of scope for this scaffold;
-    // assignment is modeled directly via assignTask.
+    // There is no Application model yet -- persisting who applied to a task
+    // is out of scope for this scaffold. Previously this silently discarded
+    // freelancerId and returned the task unchanged with a 200, which reads
+    // to an API consumer as "your application was recorded" when nothing
+    // was actually stored. Fail loudly instead of lying about the outcome
+    // until applications are actually modeled and persisted.
     void freelancerId;
-    return task;
+    throw new AppError(
+      501,
+      'NOT_IMPLEMENTED',
+      'Applying to a task is not yet implemented; use assignTask directly.',
+    );
   }
 
   async assignTask(id: string, clientId: string, freelancerId: string): Promise<Task> {
